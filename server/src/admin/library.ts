@@ -170,6 +170,31 @@ export function libraryRoutes(app: Hono, db: Db, now: () => Date): void {
     return c.redirect(withFlash(safeBack(b.back, `/devices/${d.mac}?tab=content`), place ? `城市已设为 ${place.name}` : "已清除城市"));
   });
 
+  // A district, street or any exact point that Open-Meteo geocoding cannot find.
+  app.post("/admin/place/manual", async (c) => {
+    const b = await c.req.parseBody();
+    const d = screen(b.dev);
+    if (!d) return c.notFound();
+    const back = safeBack(b.back, `/devices/${d.mac}?tab=content#c-weather`);
+    const name = String(b.name ?? "").trim();
+    const latText = String(b.lat ?? "").trim();
+    const lonText = String(b.lon ?? "").trim();
+    const lat = Number(latText), lon = Number(lonText);
+    const timezone = String(b.timezone ?? "").trim() || "Asia/Shanghai";
+    let timezoneOK = timezone.length <= 64;
+    if (timezoneOK) {
+      try { new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(); }
+      catch { timezoneOK = false; }
+    }
+    const valid = name.length > 0 && name.length <= 40 && latText !== "" && lonText !== ""
+      && Number.isFinite(lat) && lat >= -90 && lat <= 90
+      && Number.isFinite(lon) && lon >= -180 && lon <= 180 && timezoneOK;
+    if (!valid) return c.redirect(withFlash(back, "地点或坐标无效：请填写名称、合法经纬度和 IANA 时区"));
+    const place: Place = { name, lat, lon, timezone };
+    asDevice(d.mac, () => setPlace(db, place));
+    return c.redirect(withFlash(back, `地点已设为 ${place.name}`));
+  });
+
   // ── 设置 ──
   app.get("/settings", (c) => {
     const t = now();

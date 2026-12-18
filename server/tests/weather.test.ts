@@ -5,7 +5,7 @@ import { drawWeatherIcon } from "../src/render/weatherIcons.js";
 import { renderWeather } from "../src/screens/weather.js";
 import { Canvas } from "../src/render/canvas.js";
 import { PANELS, Ink } from "../src/panels.js";
-import { openDb } from "../src/db.js";
+import { openDb, getSetting, setSetting } from "../src/db.js";
 import { createApp } from "../src/app.js";
 import { getPlace } from "../src/data/weather.js";
 import { runAs } from "../src/scope.js";
@@ -116,6 +116,43 @@ test("admin: set and clear the weather place; malformed input is ignored", async
   assert.equal(me(() => getPlace(db))?.name, "上海");
   await post("");
   assert.equal(me(() => getPlace(db)), undefined);
+});
+
+test("admin: manually set a district by coordinates, rejecting invalid input", async () => {
+  const db = openDb(":memory:");
+  const app = createApp(db, { testUser: true, now: () => new Date(2026, 9, 2, 10) });
+  addScreen(db);
+
+  // The default datecard editor exposes the same manual-place form as weather/dashboard.
+  const editor = await (await app.request(`/devices/${SCREEN}?tab=content`)).text();
+  assert.match(editor, /action="\/admin\/place\/manual"/);
+  assert.match(editor, /手动设置区、街道或指定位置/);
+
+  const post = (body: Record<string, string>) => app.request("/admin/place/manual", {
+    method: "POST", body: new URLSearchParams({ dev: SCREEN, ...body }),
+  });
+  const valid = { name: " 成华区 ", lat: "30.66", lon: "104.10", timezone: "" };
+  assert.equal((await post(valid)).status, 302);
+  assert.deepEqual(me(() => getPlace(db)), { name: "成华区", lat: 30.66, lon: 104.1, timezone: "Asia/Shanghai" });
+
+  // Saving a new manual place invalidates the previous coordinate's cached weather.
+  me(() => setSetting(db, "weather_cache", "stale"));
+  const updated = { name: "成都市成华区", lat: "30.6601", lon: "104.1001", timezone: "Asia/Shanghai" };
+  await post(updated);
+  assert.equal(me(() => getSetting(db, "weather_cache", "missing")), "");
+  const expected: Place = { name: "成都市成华区", lat: 30.6601, lon: 104.1001, timezone: "Asia/Shanghai" };
+  assert.deepEqual(me(() => getPlace(db)), expected);
+
+  for (const invalid of [
+    { ...valid, name: "   " },
+    { ...valid, lat: "" },
+    { ...valid, lat: "90.01" },
+    { ...valid, lon: "-180.01" },
+    { ...valid, timezone: "Not/A_Timezone" },
+  ]) {
+    assert.equal((await post(invalid)).status, 302);
+    assert.deepEqual(me(() => getPlace(db)), expected);
+  }
 });
 
 test("rain-chance bar colour: more red with higher chance, never black", async () => {

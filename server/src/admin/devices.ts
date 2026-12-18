@@ -375,6 +375,19 @@ function contentEditor(db: Db, d: Device, m: string, now: Date, back: string, ci
           <input type="hidden" name="dev" value="${d.mac}"><input type="hidden" name="back" value="${back}"><input type="hidden" name="place" value="${JSON.stringify(x)}">
           <button>${label(x)}</button></form>`)
         : html`<p class="muted small">${city.searchError ? `搜索失败：${city.searchError}` : "没有找到，换个写法试试（如去掉“市”）。"}</p>`}</div>` : ""}
+      <details style="margin-top:12px"><summary>搜索不到？手动设置区、街道或指定位置</summary>
+        <form method="post" action="/admin/place/manual" class="stack" style="margin-top:10px">
+          <input type="hidden" name="dev" value="${d.mac}"><input type="hidden" name="back" value="${back}">
+          <div class="row">
+            <label class="field"><span>地点名称</span><input type="text" name="name" value="${city.cityQuery || p?.name || ""}" placeholder="如：成都市成华区" required maxlength="40"></label>
+            <label class="field"><span>纬度（-90～90）</span><input type="number" name="lat" value="${city.cityQuery ? "" : p?.lat ?? ""}" placeholder="如：30.66" min="-90" max="90" step="any" inputmode="decimal" required></label>
+            <label class="field"><span>经度（-180～180）</span><input type="number" name="lon" value="${city.cityQuery ? "" : p?.lon ?? ""}" placeholder="如：104.10" min="-180" max="180" step="any" inputmode="decimal" required></label>
+            <label class="field"><span>时区</span><input type="text" name="timezone" value="${p?.timezone ?? "Asia/Shanghai"}" required maxlength="64"></label>
+          </div>
+          <p class="muted small" style="margin:0">可填写区中心、街道或家附近的坐标；天气按这个坐标获取，名称会显示在天气卡片上。</p>
+          <div><button>保存手动地点</button></div>
+        </form>
+      </details>
       <p class="muted small">天气来自 Open-Meteo，30 分钟更新一次。${m === "weather" ? "" : "日期牌、天气和看板共用这块屏的城市。"}</p>
       ${m === "dashboard" ? html`<p class="muted small" style="margin-bottom:0">看板右侧的留言、日程和待办，就是这块屏的<a href="/messages">留言</a>、<a href="#c-agenda">日程</a>和<a href="#c-todo">待办作业</a>内容（日程和待办在下方卡片里设置）。</p>` : ""}`;
   }
